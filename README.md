@@ -19,8 +19,8 @@
 ## Локальный запуск
 1. Клонировать репозиторий и перейти в папку проекта:
    ```bash
-   git clone https://github.com<имя-репозитория>.git
-   cd <имя-репозитория>
+   git clone https://github.com/An-art14/image-stripe-swapper.git
+   cd image-stripe-swapper
    ```
 2. Создать и активировать виртуальное окружение:
    ```bash
