@@ -1,0 +1,98 @@
+<aside class="sidebar glass-panel">
+    <form method="POST" enctype="multipart/form-data" id="process-form" novalidate>
+        {{ form.hidden_tag() }}
+
+        <div class="control-block">
+            <label class="dropzone" id="dropzone" for="image">
+                <div class="dropzone-icon">
+                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path>
+                        <path d="M12 13v8"></path>
+                        <path d="m9 16 3-3 3 3"></path>
+                    </svg>
+                </div>
+                <span class="dropzone-title">Перетащите файл сюда</span>
+                <span class="dropzone-or">или</span>
+                <span class="dropzone-btn">Выбрать файл...</span>
+                <span class="file-name" id="file-name">Файл не выбран (JPG, PNG)</span>
+                {{ form.image(class="hidden-file-input", id="image") }}
+            </label>
+            {% for error in form.image.errors %}
+                <div class="error-msg">{{ error }}</div>
+            {% endfor %}
+        </div>
+
+        <div class="control-block">
+            <div class="control-label">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+                </svg>
+                <span>Направление полос</span>
+            </div>
+            {{ form.direction(class="hidden-select", id="direction-select") }}
+            <div class="segmented-control">
+                <button type="button" class="seg-btn active" data-val="horizontal">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="4" y1="7" x2="20" y2="7"></line>
+                        <line x1="4" y1="12" x2="20" y2="12"></line>
+                        <line x1="4" y1="17" x2="20" y2="17"></line>
+                    </svg>
+                    По горизонтали
+                </button>
+                <button type="button" class="seg-btn" data-val="vertical">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="7" y1="4" x2="7" y2="20"></line>
+                        <line x1="12" y1="4" x2="12" y2="20"></line>
+                        <line x1="17" y1="4" x2="17" y2="20"></line>
+                    </svg>
+                    По вертикали
+                </button>
+            </div>
+        </div>
+
+        <div class="control-block">
+            <div class="control-label">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"></path>
+                    <path d="m14.5 12.5 2-2"></path>
+                    <path d="m11.5 9.5 2-2"></path>
+                    <path d="m8.5 6.5 2-2"></path>
+                    <path d="m17.5 15.5 2-2"></path>
+                </svg>
+                <span>Ширина полосы</span>
+            </div>
+            <div class="slider-row">
+                {{ form.stripe_width(class="num-input", id="width-num", min="1", max="500") }}
+                <input type="range" id="width-range" min="1" max="200" value="{{ form.stripe_width.data or 20 }}" class="range-slider">
+            </div>
+            {% for error in form.stripe_width.errors %}
+                <div class="error-msg">{{ error }}</div>
+            {% endfor %}
+        </div>
+
+        <div class="control-block">
+            <div class="control-label">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                    <polyline points="9 12 11 14 15 10"></polyline>
+                </svg>
+                <span>Верификация</span>
+            </div>
+            <div class="captcha-box">
+                <img src="data:image/png;base64,{{ captcha_image }}" alt="Код проверки" class="captcha-img">
+                {{ form.captcha(class="captcha-answer", placeholder="Введите код...", maxlength="4", autocomplete="off") }}
+            </div>
+            {% for error in form.captcha.errors %}
+                <div class="error-msg">{{ error }}</div>
+            {% endfor %}
+        </div>
+
+        <button type="submit" class="glow-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                <polygon points="5 3 19 12 5 21 5 3"></polygon>
+            </svg>
+            Обработать изображение
+        </button>
+    </form>
+</aside>
