@@ -10,13 +10,13 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.13"
       - name: Install dependencies
         run: pip install -r requirements.txt
       - name: Run Gunicorn and test client
         run: |
           gunicorn --bind 127.0.0.1:5000 wsgi:app &
           APP_PID=$!
-          sleep 3
+          sleep 4
           python client.py
           kill -TERM $APP_PID
