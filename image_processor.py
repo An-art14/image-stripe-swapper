@@ -1,7 +1,6 @@
 import io
 import base64
 import random
-import string
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 import matplotlib
@@ -11,15 +10,15 @@ import matplotlib.pyplot as plt
 
 def generate_captcha_image():
     """
-    Генерирует случайный 4-значный код и рисует картинку-капчу на Pillow
-    в тёмном стиле интерфейса. Возвращает (текст_кода, base64_картинки).
+    Генерирует случайный 4-значный код и рисует картинку-капчу на Pillow.
+    Возвращает кортеж (текст_кода, base64_картинки).
     """
     # Исключаем похожие символы (0, O, 1, I, L), чтобы пользователю было удобно читать
     alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
     code = ''.join(random.choices(alphabet, k=4))
 
     width, height = 140, 42
-    bg_color = (24, 34, 58)  # Тёмно-синий фон в тон сайдбара
+    bg_color = (24, 34, 58)
     img = Image.new('RGB', (width, height), color=bg_color)
     draw = ImageDraw.Draw(img)
 
@@ -30,7 +29,7 @@ def generate_captcha_image():
         dot_color = (random.randint(60, 120), random.randint(80, 150), random.randint(180, 245))
         draw.point((x, y), fill=dot_color)
 
-    # Рисуем перечёркивающие линии-помехи
+    # Рисуем перечёркивающие линии
     for _ in range(4):
         x1, y1 = random.randint(0, width), random.randint(0, height)
         x2, y2 = random.randint(0, width), random.randint(0, height)
@@ -57,19 +56,20 @@ def generate_captcha_image():
     return code, img_b64
 
 
-def process_image_variant17(input_path, output_img_path, output_plot_path, direction, stripe_width):
+def swap_image_stripes(input_path, output_img_path, output_plot_path, direction, stripe_width):
     """
-    Вариант 17:
     1. Меняет местами чередующиеся полосы по горизонтали или вертикали.
     2. Строит график распределения цветов (RGB) исходного изображения в тёмной теме.
     """
+    # Открываем изображение, приводим к RGB и преобразуем в 3D-массив NumPy (высота, ширина, каналы)
     img = Image.open(input_path).convert('RGB')
     arr = np.array(img)
     height, width, _ = arr.shape
 
     result_arr = arr.copy()
-    step = stripe_width * 2
+    step = stripe_width * 2  # Шаг для пары соседних полос
 
+    # Меняем местами соседние срезы массива в зависимости от выбранного направления
     if direction == 'horizontal':
         for y in range(0, height - step + 1, step):
             stripe1 = arr[y : y + stripe_width, :].copy()
@@ -83,8 +83,10 @@ def process_image_variant17(input_path, output_img_path, output_plot_path, direc
             result_arr[:, x : x + stripe_width] = stripe2
             result_arr[:, x + stripe_width : x + step] = stripe1
 
+    # Сохраняем итоговое преобразованное изображение
     Image.fromarray(result_arr).save(output_img_path)
 
+    # Настраиваем тёмную палитру графика Matplotlib в тон интерфейса
     bg_color = '#101626'
     fig, ax = plt.subplots(figsize=(9, 3.4), dpi=120)
     fig.patch.set_facecolor(bg_color)
@@ -93,12 +95,14 @@ def process_image_variant17(input_path, output_img_path, output_plot_path, direc
     colors = ('#ff4d6d', '#2ec4b6', '#4ea8de')
     labels = ('Красный (R)', 'Зелёный (G)', 'Синий (B)')
 
+    # Вычисляем и отрисовываем гистограмму интенсивности пикселей (0–255) для каждого канала RGB
     for i, (color, label) in enumerate(zip(colors, labels)):
         hist, bin_edges = np.histogram(arr[:, :, i].ravel(), bins=256, range=(0, 256))
         x_vals = bin_edges[:-1]
         ax.plot(x_vals, hist, color=color, label=label, linewidth=2)
         ax.fill_between(x_vals, hist, color=color, alpha=0.22)
 
+    # Оформляем подписи осей, сетку и легенду
     ax.set_xlabel('Интенсивность пикселя (0–255)', color='#94a3b8', fontsize=9)
     ax.set_ylabel('Количество пикселей', color='#94a3b8', fontsize=9)
     ax.set_xlim([0, 255])

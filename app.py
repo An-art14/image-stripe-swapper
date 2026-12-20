@@ -6,8 +6,9 @@ from flask_wtf.file import FileField, FileRequired, FileAllowed
 from wtforms import SelectField, IntegerField, StringField, SubmitField
 from wtforms.validators import DataRequired, NumberRange, ValidationError
 
-from image_processor import process_image_variant17, generate_captcha_image
+from image_processor import swap_image_stripes, generate_captcha_image
 
+# Определение базовых директорий для сохранения загруженных и обработанных файлов
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 UPLOAD_FOLDER = os.path.join(BASE_DIR, 'static', 'uploads')
 RESULT_FOLDER = os.path.join(BASE_DIR, 'static', 'results')
@@ -16,10 +17,12 @@ os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 os.makedirs(RESULT_FOLDER, exist_ok=True)
 
 app = Flask(__name__)
-app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'tusur-lab1-variant17-secret')
+# Секретный ключ для подписи сессий и защиты форм от CSRF-атак (из переменной окружения)
+app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'image-stripe-swapper-secret-key')
 
 
 class ImageStripeForm(FlaskForm):
+    """Форма загрузки изображения, выбора параметров полос и проверки капчи."""
     image = FileField('Выберите изображение (JPG, PNG)', validators=[
         FileRequired(message='Пожалуйста, загрузите файл.'),
         FileAllowed(['jpg', 'jpeg', 'png'], message='Разрешены только изображения JPG и PNG!')
@@ -38,7 +41,8 @@ class ImageStripeForm(FlaskForm):
     submit = SubmitField('Обработать изображение')
 
     def validate_captcha(self, field):
-        # Проверяем капчу только если файл и другие поля уже прошли проверку
+        """Сверяет введенный код с эталонным значением из сессии (без учета регистра)."""
+        # Проверяем капчу только если файл и другие поля уже прошли валидацию
         if self.image.errors or self.stripe_width.errors:
             return
         expected = session.get('captcha_code')
@@ -48,12 +52,14 @@ class ImageStripeForm(FlaskForm):
 
 @app.route('/', methods=['GET', 'POST'])
 def index():
+    """Главный маршрут: отображает форму, обрабатывает изображение и обновляет капчу."""
     form = ImageStripeForm()
     original_url = None
     result_url = None
     plot_url = None
 
     if form.validate_on_submit():
+        # Формируем уникальные имена файлов во избежание перезаписи при одновременных запросах
         raw_name = form.image.data.filename or 'image.png'
         ext = os.path.splitext(raw_name)[1].lower()
         if ext not in ('.jpg', '.jpeg', '.png'):
@@ -68,9 +74,9 @@ def index():
         res_path = os.path.join(RESULT_FOLDER, res_name)
         plot_path = os.path.join(RESULT_FOLDER, plot_name)
 
+        # Сохраняем исходный файл и запускаем алгоритм перестановки полос и построения графика
         form.image.data.save(orig_path)
-
-        process_image_variant17(
+        swap_image_stripes(
             input_path=orig_path,
             output_img_path=res_path,
             output_plot_path=plot_path,
@@ -82,7 +88,7 @@ def index():
         result_url = f"results/{res_name}"
         plot_url = f"results/{plot_name}"
 
-    # Генерируем новую графическую капчу для каждого отображения формы
+    # Генерируем новую графическую капчу для каждого отображения страницы
     captcha_code, captcha_image = generate_captcha_image()
     session['captcha_code'] = captcha_code
     form.captcha.data = ''
