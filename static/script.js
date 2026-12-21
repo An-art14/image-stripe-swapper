@@ -62,3 +62,26 @@ widthNum.addEventListener('input', () => {
     const v = Math.min(200, Math.max(1, Number(widthNum.value) || 1));
     widthRange.value = v;
 });
+
+// 4. Переключение полей настроек водяного знака
+const wmType = document.getElementById('wm-type');
+const wmOptions = document.getElementById('wm-options');
+const wmTextWrap = document.getElementById('wm-text-wrap');
+const wmLogoWrap = document.getElementById('wm-logo-wrap');
+
+function updateWatermarkUI() {
+    if (!wmType) return;
+    const val = wmType.value;
+    if (val === 'none') {
+        wmOptions.style.display = 'none';
+    } else {
+        wmOptions.style.display = 'flex';
+        wmTextWrap.style.display = (val === 'text') ? 'block' : 'none';
+        wmLogoWrap.style.display = (val === 'image') ? 'block' : 'none';
+    }
+}
+
+if (wmType) {
+    wmType.addEventListener('change', updateWatermarkUI);
+    updateWatermarkUI();
+}

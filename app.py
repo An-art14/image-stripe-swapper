@@ -1,14 +1,18 @@
 import os
+import re
 import uuid
-from flask import Flask, render_template, session
+import hashlib
+from datetime import date
+from flask import Flask, render_template, session, make_response
 from flask_wtf import FlaskForm
 from flask_wtf.file import FileField, FileRequired, FileAllowed
 from wtforms import SelectField, IntegerField, StringField, SubmitField
-from wtforms.validators import DataRequired, NumberRange, ValidationError
+from wtforms.validators import DataRequired, NumberRange, ValidationError, Optional
 
 from image_processor import swap_image_stripes, generate_captcha_image
 
-# Определение базовых директорий для сохранения загруженных и обработанных файлов
+VERIFY_TOKEN = 'TUSUR-ARTYUHOVA-20261220-056D4043'
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 UPLOAD_FOLDER = os.path.join(BASE_DIR, 'static', 'uploads')
 RESULT_FOLDER = os.path.join(BASE_DIR, 'static', 'results')
@@ -17,12 +21,19 @@ os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 os.makedirs(RESULT_FOLDER, exist_ok=True)
 
 app = Flask(__name__)
-# Секретный ключ для подписи сессий и защиты форм от CSRF-атак (из переменной окружения)
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'image-stripe-swapper-secret-key')
 
 
+def normalize_html(html: str) -> str:
+    """Приводит HTML к каноническому виду для хэширования."""
+    lines = [line.strip() for line in html.split('\n')]
+    lines = [line for line in lines if line]
+    lines = [re.sub(r'\s+', ' ', line) for line in lines]
+    return '\n'.join(lines)
+
+
 class ImageStripeForm(FlaskForm):
-    """Форма загрузки изображения, выбора параметров полос и проверки капчи."""
+    """Форма загрузки изображения, параметров полос, водяного знака и капчи."""
     image = FileField('Выберите изображение (JPG, PNG)', validators=[
         FileRequired(message='Пожалуйста, загрузите файл.'),
         FileAllowed(['jpg', 'jpeg', 'png'], message='Разрешены только изображения JPG и PNG!')
@@ -35,6 +46,30 @@ class ImageStripeForm(FlaskForm):
         DataRequired(message='Укажите ширину полосы.'),
         NumberRange(min=1, max=2000, message='Ширина должна быть от 1 до 2000 пикселей.')
     ])
+
+    # Параметры водяного знака (дополнительное задание)
+    wm_type = SelectField('Водяной знак', choices=[
+        ('none', 'Без водяного знака'),
+        ('text', 'Текстовый водяной знак'),
+        ('image', 'Картинка (логотип)')
+    ], default='none')
+    wm_text = StringField('Текст водяного знака', default='TUSUR Lab 1', validators=[Optional()])
+    wm_logo = FileField('Картинка для водяного знака', validators=[
+        Optional(),
+        FileAllowed(['jpg', 'jpeg', 'png'], message='Логотип должен быть JPG или PNG!')
+    ])
+    wm_opacity = IntegerField('Прозрачность (%)', default=55, validators=[
+        Optional(),
+        NumberRange(min=10, max=100, message='Прозрачность от 10 до 100%')
+    ])
+    wm_position = SelectField('Положение знака', choices=[
+        ('bottom_right', 'Снизу справа'),
+        ('bottom_left', 'Снизу слева'),
+        ('top_right', 'Сверху справа'),
+        ('top_left', 'Сверху слева'),
+        ('center', 'По центру')
+    ], default='bottom_right')
+
     captcha = StringField('Верификация', validators=[
         DataRequired(message='Введите символы с картинки.')
     ])
@@ -42,7 +77,6 @@ class ImageStripeForm(FlaskForm):
 
     def validate_captcha(self, field):
         """Сверяет введенный код с эталонным значением из сессии (без учета регистра)."""
-        # Проверяем капчу только если файл и другие поля уже прошли валидацию
         if self.image.errors or self.stripe_width.errors:
             return
         expected = session.get('captcha_code')
@@ -57,9 +91,9 @@ def index():
     original_url = None
     result_url = None
     plot_url = None
+    warning_msg = None
 
     if form.validate_on_submit():
-        # Формируем уникальные имена файлов во избежание перезаписи при одновременных запросах
         raw_name = form.image.data.filename or 'image.png'
         ext = os.path.splitext(raw_name)[1].lower()
         if ext not in ('.jpg', '.jpeg', '.png'):
@@ -74,24 +108,37 @@ def index():
         res_path = os.path.join(RESULT_FOLDER, res_name)
         plot_path = os.path.join(RESULT_FOLDER, plot_name)
 
-        # Сохраняем исходный файл и запускаем алгоритм перестановки полос и построения графика
         form.image.data.save(orig_path)
-        swap_image_stripes(
+
+        wm_logo_path = None
+        if form.wm_type.data == 'image' and form.wm_logo.data:
+            logo_ext = os.path.splitext(form.wm_logo.data.filename or 'logo.png')[1].lower()
+            wm_logo_path = os.path.join(UPLOAD_FOLDER, f"logo_{uid}{logo_ext}")
+            form.wm_logo.data.save(wm_logo_path)
+
+        warning_msg = swap_image_stripes(
             input_path=orig_path,
             output_img_path=res_path,
             output_plot_path=plot_path,
             direction=form.direction.data,
-            stripe_width=form.stripe_width.data
+            stripe_width=form.stripe_width.data,
+            wm_type=form.wm_type.data,
+            wm_text=form.wm_text.data or '',
+            wm_logo_path=wm_logo_path,
+            wm_opacity=form.wm_opacity.data or 55,
+            wm_position=form.wm_position.data
         )
 
         original_url = f"uploads/{orig_name}"
         result_url = f"results/{res_name}"
         plot_url = f"results/{plot_name}"
 
-    # Генерируем новую графическую капчу для каждого отображения страницы
+        # Сбрасываем капчу ТОЛЬКО при успешной отправке формы (п. 7)
+        form.captcha.data = ''
+
+    # Генерируем новую графическую капчу для отображения страницы
     captcha_code, captcha_image = generate_captcha_image()
     session['captcha_code'] = captcha_code
-    form.captcha.data = ''
 
     return render_template(
         'index.html',
@@ -99,8 +146,29 @@ def index():
         captcha_image=captcha_image,
         original_url=original_url,
         result_url=result_url,
-        plot_url=plot_url
+        plot_url=plot_url,
+        warning_msg=warning_msg
     )
+
+
+@app.route('/verify')
+def verify():
+    """Эндпоинт криптографической верификации развертывания."""
+    today = date.today().isoformat()
+    html = '''<!DOCTYPE html>
+<html lang="ru">
+<head><meta charset="utf-8"><title>Verification</title></head>
+<body>
+<h1>Verification</h1>
+<p>Token: %s</p>
+<p>Date: %s</p>
+</body>
+</html>''' % (VERIFY_TOKEN, today)
+    normalized = normalize_html(html)
+    body_hash = hashlib.sha256(normalized.encode('utf-8')).hexdigest()
+    response = make_response(html)
+    response.headers['X-Verify-Hash'] = body_hash
+    return response
 
 
 if __name__ == '__main__':

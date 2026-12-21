@@ -63,12 +63,55 @@
                 <span>Ширина полосы</span>
             </div>
             <div class="slider-row">
-                {{ form.stripe_width(class="num-input", id="width-num", min="1", max="500") }}
+                {{ form.stripe_width(class="num-input", id="width-num", min="1", max="2000") }}
                 <input type="range" id="width-range" min="1" max="200" value="{{ form.stripe_width.data or 20 }}" class="range-slider">
             </div>
             {% for error in form.stripe_width.errors %}
                 <div class="error-msg">{{ error }}</div>
             {% endfor %}
+        </div>
+
+        <div class="control-block">
+            <div class="control-label">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 2v4"></path>
+                    <path d="m16.2 7.8 2.9-2.9"></path>
+                    <path d="M18 12h4"></path>
+                    <path d="m16.2 16.2 2.9 2.9"></path>
+                    <path d="M12 18v4"></path>
+                    <path d="m4.9 19.1 2.9-2.9"></path>
+                    <path d="M2 12h4"></path>
+                    <path d="m4.9 4.9 2.9 2.9"></path>
+                </svg>
+                <span>Водяной знак</span>
+            </div>
+
+            {{ form.wm_type(id="wm-type", style="width: 100%; padding: 8px 10px; border-radius: 10px; background: rgba(15, 23, 42, 0.75); color: #f8fafc; border: 1px solid rgba(148, 163, 184, 0.25); font-size: 13px; margin-bottom: 8px;") }}
+
+            <div id="wm-options" style="display: none; flex-direction: column; gap: 8px;">
+                <div id="wm-text-wrap">
+                    {{ form.wm_text(placeholder="Текст водяного знака...", style="width: 100%; padding: 8px 10px; border-radius: 10px; background: rgba(15, 23, 42, 0.75); color: #f8fafc; border: 1px solid rgba(148, 163, 184, 0.25); font-size: 13px; box-sizing: border-box;") }}
+                </div>
+
+                <div id="wm-logo-wrap" style="display: none;">
+                    <label style="display: block; font-size: 12px; color: #94a3b8; margin-bottom: 4px;">Картинка-логотип (JPG, PNG):</label>
+                    {{ form.wm_logo(id="wm-logo", style="width: 100%; font-size: 12px; color: #cbd5e1;") }}
+                    {% for error in form.wm_logo.errors %}
+                        <div class="error-msg">{{ error }}</div>
+                    {% endfor %}
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1.2fr; gap: 8px; align-items: center;">
+                    <div>
+                        <label style="display: block; font-size: 11px; color: #94a3b8; margin-bottom: 2px;">Прозрачность %</label>
+                        {{ form.wm_opacity(class="num-input", min="10", max="100", style="width: 100%; box-sizing: border-box;") }}
+                    </div>
+                    <div>
+                        <label style="display: block; font-size: 11px; color: #94a3b8; margin-bottom: 2px;">Положение</label>
+                        {{ form.wm_position(style="width: 100%; padding: 8px 8px; border-radius: 10px; background: rgba(15, 23, 42, 0.75); color: #f8fafc; border: 1px solid rgba(148, 163, 184, 0.25); font-size: 12px;") }}
+                    </div>
+                </div>
+            </div>
         </div>
 
         <div class="control-block">
