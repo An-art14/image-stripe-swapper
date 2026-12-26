@@ -2,7 +2,7 @@ import io
 import base64
 import random
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont, ImageEnhance
+from PIL import Image, ImageDraw, ImageFont, UnidentifiedImageError
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
@@ -99,7 +99,6 @@ def apply_watermark(
         tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
         x, y = calc_coords(tw, th)
 
-        # Полупрозрачная подложка для читаемости на любом фоне
         pad = 6
         draw.rectangle(
             [x - pad, y - pad, x + tw + pad, y + th + pad],
@@ -138,22 +137,26 @@ def swap_image_stripes(
     wm_position='bottom_right'
 ):
     """
-    1. Накладывает водяной знак (если выбран пользователем).
-    2. Меняет местами чередующиеся полосы по горизонтали или вертикали.
-    3. Строит график распределения цветов (RGB) исходного изображения.
-    Возвращает текстовое предупреждение, если размер полосы некорректен или есть остаток.
+    Обрабатывает изображение: накладывает водяной знак, меняет местами полосы
+    и строит RGB-гистограмму. Возвращает кортеж (success: bool, warning_msg: str | None).
     """
-    raw_img = Image.open(input_path).convert('RGB')
+    try:
+        with Image.open(input_path) as opened_img:
+            raw_img = opened_img.convert('RGB')
+    except (UnidentifiedImageError, OSError, ValueError):
+        return False, 'Ошибка: не удалось прочитать изображение. Возможно, файл повреждён или имеет неподдерживаемый формат.'
 
-    # Сначала накладываем водяной знак на загруженное изображение (п. 21)
-    img = apply_watermark(
-        raw_img,
-        wm_type=wm_type,
-        wm_text=wm_text,
-        wm_logo_path=wm_logo_path,
-        opacity=wm_opacity,
-        position=wm_position
-    )
+    try:
+        img = apply_watermark(
+            raw_img,
+            wm_type=wm_type,
+            wm_text=wm_text,
+            wm_logo_path=wm_logo_path,
+            opacity=wm_opacity,
+            position=wm_position
+        )
+    except (UnidentifiedImageError, OSError, ValueError):
+        return False, 'Ошибка: не удалось открыть картинку-логотип для водяного знака.'
 
     arr = np.array(img)
     height, width, _ = arr.shape
@@ -201,7 +204,6 @@ def swap_image_stripes(
 
     Image.fromarray(result_arr).save(output_img_path)
 
-    # Строим RGB-гистограмму по исходному изображению (до перестановки полос)
     orig_arr = np.array(raw_img)
     bg_color = '#101626'
     fig, ax = plt.subplots(figsize=(9, 3.4), dpi=120)
@@ -236,4 +238,4 @@ def swap_image_stripes(
     plt.savefig(output_plot_path, facecolor=bg_color)
     plt.close()
 
-    return ' '.join(warnings) if warnings else None
+    return True, (' '.join(warnings) if warnings else None)

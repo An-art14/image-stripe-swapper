@@ -1,5 +1,6 @@
 import os
 import re
+import time
 import uuid
 import hashlib
 from datetime import date
@@ -11,7 +12,7 @@ from wtforms.validators import DataRequired, NumberRange, ValidationError, Optio
 
 from image_processor import swap_image_stripes, generate_captcha_image
 
-VERIFY_TOKEN = 'TUSUR-ARTYUHOVA-20261220-056D4043'
+VERIFY_TOKEN = 'TUSUR-ARTYUHOVA-20261225-1667359E'
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 UPLOAD_FOLDER = os.path.join(BASE_DIR, 'static', 'uploads')
@@ -22,6 +23,21 @@ os.makedirs(RESULT_FOLDER, exist_ok=True)
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'image-stripe-swapper-secret-key')
+app.config['MAX_CONTENT_LENGTH'] = 10 * 1024 * 1024  # Ограничение размера файла 10 МБ (п. 5)
+
+
+def cleanup_old_files(folder: str, max_age_seconds: int = 3600):
+    """Удаляет временные файлы старше max_age_seconds из каталога (п. 5)."""
+    now = time.time()
+    for fname in os.listdir(folder):
+        if fname == '.gitkeep':
+            continue
+        fpath = os.path.join(folder, fname)
+        if os.path.isfile(fpath) and (now - os.path.getmtime(fpath)) > max_age_seconds:
+            try:
+                os.remove(fpath)
+            except OSError:
+                pass
 
 
 def normalize_html(html: str) -> str:
@@ -47,7 +63,6 @@ class ImageStripeForm(FlaskForm):
         NumberRange(min=1, max=2000, message='Ширина должна быть от 1 до 2000 пикселей.')
     ])
 
-    # Параметры водяного знака (дополнительное задание)
     wm_type = SelectField('Водяной знак', choices=[
         ('none', 'Без водяного знака'),
         ('text', 'Текстовый водяной знак'),
@@ -84,6 +99,20 @@ class ImageStripeForm(FlaskForm):
             raise ValidationError('Неверный код с картинки! Попробуйте ещё раз.')
 
 
+@app.errorhandler(413)
+def file_too_large(_e):
+    """Обработчик превышения максимального размера загружаемого файла (10 МБ)."""
+    form = ImageStripeForm()
+    captcha_code, captcha_image = generate_captcha_image()
+    session['captcha_code'] = captcha_code
+    return render_template(
+        'index.html',
+        form=form,
+        captcha_image=captcha_image,
+        warning_msg='Ошибка: размер загружаемого файла превышает допустимый лимит 10 МБ.'
+    ), 413
+
+
 @app.route('/', methods=['GET', 'POST'])
 def index():
     """Главный маршрут: отображает форму, обрабатывает изображение и обновляет капчу."""
@@ -94,6 +123,9 @@ def index():
     warning_msg = None
 
     if form.validate_on_submit():
+        cleanup_old_files(UPLOAD_FOLDER)
+        cleanup_old_files(RESULT_FOLDER)
+
         raw_name = form.image.data.filename or 'image.png'
         ext = os.path.splitext(raw_name)[1].lower()
         if ext not in ('.jpg', '.jpeg', '.png'):
@@ -116,7 +148,7 @@ def index():
             wm_logo_path = os.path.join(UPLOAD_FOLDER, f"logo_{uid}{logo_ext}")
             form.wm_logo.data.save(wm_logo_path)
 
-        warning_msg = swap_image_stripes(
+        ok, warning_msg = swap_image_stripes(
             input_path=orig_path,
             output_img_path=res_path,
             output_plot_path=plot_path,
@@ -129,14 +161,13 @@ def index():
             wm_position=form.wm_position.data
         )
 
-        original_url = f"uploads/{orig_name}"
-        result_url = f"results/{res_name}"
-        plot_url = f"results/{plot_name}"
+        if ok:
+            original_url = f"uploads/{orig_name}"
+            result_url = f"results/{res_name}"
+            plot_url = f"results/{plot_name}"
 
-        # Сбрасываем капчу ТОЛЬКО при успешной отправке формы (п. 7)
         form.captcha.data = ''
 
-    # Генерируем новую графическую капчу для отображения страницы
     captcha_code, captcha_image = generate_captcha_image()
     session['captcha_code'] = captcha_code
 
